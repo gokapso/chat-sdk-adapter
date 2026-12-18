@@ -12,6 +12,8 @@ This package should be understood as a Kapso adapter. WhatsApp Cloud API details
 are implementation details of `@kapso/whatsapp-cloud-api`; they are not the
 primary integration surface.
 
+[Kapso](https://kapso.com) provides a WhatsApp API for developers. Follow the [Chat SDK guide](https://docs.kapso.ai/docs/whatsapp/chat-sdk) to connect your agent.
+
 ## Install
 
 ```bash
