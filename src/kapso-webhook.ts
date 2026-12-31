@@ -144,7 +144,9 @@ function extractKapsoWebhookEvents(
     return [];
   }
 
-  return [record];
+  // Do not discard routing or event fields from the outer envelope.
+  const nested = asRecord(data);
+  return nested && Object.keys(record).length === 1 ? [nested] : [record];
 }
 
 function normalizeKapsoWebhookMessage(
@@ -201,7 +203,10 @@ function normalizeKapsoWebhookMessage(
 
   normalized.kapso = kapso;
 
-  const fallbackFrom = normalizePhoneNumber(phoneNumber);
+  const sender = readRecordString(message, "sender");
+  const fallbackFrom =
+    normalizePhoneNumber(phoneNumber) ??
+    (sender && /^\d+$/.test(sender) ? sender : undefined);
   if (!normalized.from && fallbackFrom) {
     normalized.from = fallbackFrom;
   }

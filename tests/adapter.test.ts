@@ -133,7 +133,32 @@ describe("Kapso thread and action IDs", () => {
 });
 
 describe("Kapso webhooks", () => {
-  it("dispatches signed Kapso platform webhooks through processMessage", async () => {
+  const received = kapsoMessageReceivedPayload("Hello");
+  const senderOnly = {
+    ...received,
+    conversation: { ...received.conversation, phone_number: undefined },
+    message: { ...received.message, from: undefined, sender: "15551234567" },
+  };
+
+  it.each([
+    ["a direct event", received],
+    ["an event under data", { data: received }],
+    ["a one-item batch", { data: [received] }],
+    ["a sender without from or a conversation phone", senderOnly],
+    ["a wrapped sender without from", { data: senderOnly }],
+    ["from before sender", {
+      ...received,
+      message: { ...received.message, sender: "15550000000" },
+    }],
+    ["a conversation phone before sender", {
+      ...received,
+      message: { ...received.message, from: undefined, sender: "15550000000" },
+    }],
+    ["a conversation phone when sender is not numeric", {
+      ...received,
+      message: { ...received.message, from: undefined, sender: "US.123456" },
+    }],
+  ] as const)("dispatches %s exactly once", async (_, payload) => {
     const chat = createMockChatInstance();
     const adapter = createKapsoAdapter({
       kapsoApiKey: "key",
@@ -143,7 +168,7 @@ describe("Kapso webhooks", () => {
     await adapter.initialize(chat);
 
     const response = await adapter.handleWebhook(
-      kapsoSignedRequest(kapsoMessageReceivedPayload("Hello"), "secret"),
+      kapsoSignedRequest(payload, "secret"),
     );
 
     expect(response.status).toBe(200);
@@ -165,6 +190,31 @@ describe("Kapso webhooks", () => {
         isMe: false,
       },
     });
+  });
+
+  it.each([
+    ["a non-numeric sender without a phone", {
+      ...senderOnly,
+      message: { ...senderOnly.message, sender: "US.123456" },
+    }, false],
+    ["a batch header", { data: received }, true],
+    ["a batch flag", { batch: true, data: received }, false],
+    ["an outbound event type", { type: "whatsapp.message.sent", data: received }, false],
+    ["an outer account", { phone_number_id: "456", data: received }, false],
+  ] as const)("does not dispatch an event with %s", async (_, payload, batch) => {
+    const chat = createMockChatInstance();
+    const adapter = createKapsoAdapter({
+      kapsoApiKey: "key",
+      phoneNumberId: "123",
+      webhookSecret: "secret",
+    });
+    await adapter.initialize(chat);
+    const request = kapsoSignedRequest(payload, "secret");
+    if (batch) request.headers.set("x-webhook-batch", "true");
+
+    await adapter.handleWebhook(request);
+
+    expect(chat.processMessage).not.toHaveBeenCalled();
   });
 
   it("rejects Kapso platform webhooks with invalid signatures", async () => {
